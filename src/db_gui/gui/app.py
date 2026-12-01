@@ -14,7 +14,7 @@ from ..db.connection import MongoConnection
 from .assets import BRAND_MARK, load_image
 from .views.connection_view import ConnectionView
 from .views.database_view import DatabaseView
-from .views.collection_view import CollectionView
+from .views.collection_view import CollectionActions, CollectionView
 from .views.document_view import DocumentActions, DocumentView
 
 
@@ -89,20 +89,19 @@ class App(ctk.CTk):
             )
         )
         
-    def _collections_view(
-        self, 
-        database,
-    ) -> None:
-        self._show_view(
-            CollectionView(
-            self, 
-            database, 
-            self._return_to_database_view,
-            self._list_collections,
-            self._create_collection,
-            self._documents_view
-            )
+    def _collections_view(self, database: str) -> None:
+        """Open the collection list for one database.
+
+        Author: Cameron (callbacks grouped in CollectionActions; added delete)
+        """
+        actions = CollectionActions(
+            back=self._return_to_database_view,
+            list_collections=self._list_collections,
+            create_collection=self._create_collection,
+            open_collection=self._documents_view,
+            delete_collection=self._delete_collection,
         )
+        self._show_view(CollectionView(self, database, actions))
 
     def _documents_view(self, database: str, collection: str) -> None:
         """Open the screen for one collection."""
@@ -151,6 +150,19 @@ class App(ctk.CTk):
             raise ValueError(
                 "Connect to a cluster before creating a database.")
         return self._connection.create_collection(database_name,collection_name)
+
+    def _delete_collection(
+        self, database_name: str, collection_name: str
+    ) -> list[str]:
+        """Drop a collection and return the names left in the database.
+
+        Author: Cameron
+        """
+        if self._connection is None:
+            raise ValueError(
+                "Connect to a cluster before deleting a collection.")
+        return self._connection.delete_collection(
+            database_name, collection_name)
 
     def _rename_database(self, source_name: str) -> None:
         target_name = self._prompt_database_name(source_name)

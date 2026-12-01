@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## 2026-11-30
+
+### Added
+- Collections can now be deleted. Each row on the collection screen has a **Delete** button. To confirm, you type the collection's name; a cancelled or mismatched name deletes nothing. The list refreshes in place and shows a success or error message.
+- `db/connection.py` — `delete_collection()`. It refuses blank names, collections in the `admin`/`local`/`config` databases, and `system.*` collections, and it reports a collection that no longer exists instead of silently succeeding.
+- Deleting a database's last collection also removes the database (MongoDB does this automatically). The confirmation dialog warns about this beforehand and the screen says so afterward.
+- Tests: `tests/test_collection_view.py` (new, runs without a display), plus delete tests in `test_connection.py` and `test_app.py`.
+
+### Changed
+- `gui/views/collection_view.py` — the view now takes a `CollectionActions` dataclass instead of five separate callbacks, matching `DocumentActions`. `PyMongoError` now comes from `db.connection` instead of `pymongo` directly.
+- `gui/app.py` — `_collections_view()` builds `CollectionActions` and wires up the new `_delete_collection()`.
+
 ## 2026-11-17
 
 ### Added

@@ -105,6 +105,31 @@ class MongoConnection:
         database.create_collection(collection_name)
         return sorted(database.list_collection_names())
 
+    def delete_collection(
+        self, database_name: str, collection_name: str
+    ) -> list[str]:
+        collection_name = collection_name.strip()
+        if not collection_name:
+            raise ValueError("A collection name is required.")
+        self._validate_collection_delete(database_name, collection_name)
+        database = self._require_client()[database_name]
+        # drop_collection() succeeds silently for a missing name, so check
+        # first; otherwise the user would see a "success" that did nothing.
+        if collection_name not in database.list_collection_names():
+            raise ValueError(f"Collection '{collection_name}' no longer exists.")
+        database.drop_collection(collection_name)
+        return sorted(database.list_collection_names())
+
+    @staticmethod
+    def _validate_collection_delete(
+        database_name: str, collection_name: str
+    ) -> None:
+        if database_name in {"admin", "local", "config"}:
+            raise ValueError(
+                "Collections in system databases cannot be deleted.")
+        if collection_name.startswith("system."):
+            raise ValueError("System collections cannot be deleted.")
+
     def list_collections(self, database_name: str) -> list[str]:
         return sorted(
             self._require_client()[database_name].list_collection_names()
