@@ -417,3 +417,96 @@ def test_add_documents_requires_connection() -> None:
 
     with pytest.raises(ValueError, match="Connect to a MongoDB cluster"):
         service.add_documents("shop", "items", [{"a": 1}])
+
+
+def _make_collections(
+    service: connection.MongoConnection, database: str, names: list[str]
+) -> None:
+    """Create empty collections in the mongomock client behind the service."""
+    for name in names:
+        service._client[database].create_collection(name)
+
+
+def test_delete_collection_removes_it_and_returns_sorted_names(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    _make_collections(mongo_service, "shop", ["orders", "items", "carts"])
+
+    remaining = mongo_service.delete_collection("shop", "items")
+
+    assert remaining == ["carts", "orders"]
+    assert "items" not in mongo_service.list_collections("shop")
+
+
+def test_delete_collection_leaves_other_collections_untouched(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    _make_collections(mongo_service, "shop", ["items", "orders"])
+    _make_collections(mongo_service, "blog", ["items"])
+    mongo_service.add_document("shop", "orders", {"_id": 1})
+
+    mongo_service.delete_collection("shop", "items")
+
+    assert mongo_service.list_collections("blog") == ["items"]
+    assert mongo_service.list_documents("shop", "orders") == [{"_id": 1}]
+
+
+def test_delete_collection_strips_surrounding_whitespace(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    _make_collections(mongo_service, "shop", ["items", "orders"])
+
+    assert mongo_service.delete_collection("shop", "  items ") == ["orders"]
+
+
+def test_delete_collection_removes_database_when_last_collection_deleted(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    _make_collections(mongo_service, "shop", ["items"])
+
+    remaining = mongo_service.delete_collection("shop", "items")
+
+    assert remaining == []
+    assert "shop" not in mongo_service.list_databases()
+
+
+def test_delete_collection_rejects_missing_collection(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    _make_collections(mongo_service, "shop", ["items"])
+
+    with pytest.raises(ValueError, match="'gone' no longer exists"):
+        mongo_service.delete_collection("shop", "gone")
+    assert mongo_service.list_collections("shop") == ["items"]
+
+
+def test_delete_collection_rejects_blank_name(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    with pytest.raises(ValueError, match="name is required"):
+        mongo_service.delete_collection("shop", "   ")
+
+
+@pytest.mark.parametrize("database", ["admin", "local", "config"])
+def test_delete_collection_rejects_system_databases(
+    mongo_service: connection.MongoConnection, database: str
+) -> None:
+    _make_collections(mongo_service, database, ["settings"])
+
+    with pytest.raises(ValueError, match="system databases"):
+        mongo_service.delete_collection(database, "settings")
+    assert mongo_service.list_collections(database) == ["settings"]
+
+
+def test_delete_collection_rejects_system_collections(
+    mongo_service: connection.MongoConnection,
+) -> None:
+    with pytest.raises(ValueError, match="System collections"):
+        mongo_service.delete_collection("shop", "system.views")
+
+
+def test_delete_collection_requires_connection() -> None:
+    service = connection.MongoConnection("mongodb://cluster.example")
+
+    with pytest.raises(ValueError, match="Connect to a MongoDB cluster"):
+        service.delete_collection("shop", "items")
